@@ -27,6 +27,7 @@ try {
   const extract = (path, name) =>
     execFileSync("unzip", ["-p", path, name], { maxBuffer: 4000000 });
   await page.goto(base);
+  await page.waitForSelector("#valid:text-is(\"Watertight\")");
   await page.click("[data-view=top]");
   await page.click("[data-view=bottom]");
   let original = await readFile(await download("export"));
@@ -58,6 +59,7 @@ try {
     assert.equal(bytes.length, 84 + 50 * bytes.readUInt32LE(80));
   }
   await page.reload();
+  await page.waitForSelector("#valid:text-is(\"Watertight\")");
   await page.click("[data-page=library]");
   await page.fill("#search", "U0001");
   await page.click("#registry button");

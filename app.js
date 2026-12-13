@@ -577,3 +577,4 @@ function produce() {
 status("");
 page("design");
 setParams(p);
+document.body.inert = false;
