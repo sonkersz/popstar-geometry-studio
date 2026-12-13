@@ -14,6 +14,10 @@ const dir = await mkdtemp(join(tmpdir(), "popstar-"));
 try {
   const page = await browser.newPage();
   const errors = [];
+  page.on("console", (e) => {
+    if (e.type() === "error" && e.text().includes("Shader"))
+      errors.push(e.text());
+  });
   page.on("pageerror", (e) => errors.push(e));
   const download = async (id) => {
     let [d] = await Promise.all([
@@ -51,10 +55,41 @@ try {
         .toString(),
       "PNG",
     );
+  assert.equal(await page.inputValue("#batchsize"), "15");
+  await page.click("#preview");
+  await page.waitForSelector("#produce:enabled", { timeout: 90000 });
+  assert.equal(await page.locator("#field button").count(), 15);
+  const photo = async () => readFile(await download("photo"));
+  await page.click("#single");
+  await page.click('[data-mm="10"]');
+  const heavy = await photo();
+  assert.equal(heavy.subarray(1, 4).toString(), "PNG");
+  await page.click("#compare");
+  assert.notDeepEqual(heavy, await photo());
+  await page.click("#compare");
+  assert.deepEqual(heavy, await photo());
+  await page.click("#pattern");
+  assert.notDeepEqual(heavy, await photo());
+  await page.click("#oblique");
+  await page.click("#next");
+  await page.click("#reveal");
+  assert.equal(await page.locator("#focus").innerText(), "PS-B001042-U0002");
+  await page.click("#restore");
+  await page.click("#overhead");
+  assert.equal(await page.locator("#tilt").inputValue(), "0");
+  await page.click("[data-page=design]");
+  assert.deepEqual(await readFile(await download("export")), original);
+  await page.selectOption("#batchsize", "50");
   await page.click("#preview");
   await page.waitForSelector("#produce:enabled", { timeout: 90000 });
   assert.equal(await page.locator("#field span:visible").count(), 0);
   await page.click("#reveal");
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll("#field span")].filter(
+        (el) => el.offsetWidth > 0,
+      ).length === 50,
+  );
   const ids = await page.locator("#field span:visible").allTextContents();
   assert.equal(ids.length, 50);
   const path = await download("produce");

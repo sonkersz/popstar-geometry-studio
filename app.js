@@ -14,8 +14,10 @@ import {
   family,
   signature,
 } from "./core.js";
-import { viewer, imported, relief, paint, seabed, silhouette } from "./view.js";
+import { viewer, imported, silhouette } from "./view.js";
 import { nearest, entry } from "./batch.js";
+import { dive } from "./ocean.js";
+let ocean;
 const key = "popstar-browser-registry-v2";
 const $ = (id) => document.getElementById(id),
   canvas = $("view");
@@ -173,10 +175,8 @@ let algorithm = version,
   timer,
   worker,
   items = [],
-  shown = false,
   runKey = "",
-  complete = false,
-  scale = 1;
+  complete = false;
 const view = viewer(canvas);
 function status(s) {
   clearTimeout(timer);
@@ -463,53 +463,13 @@ function page(name, saved = null) {
 for (let b of document.querySelectorAll("[data-page]"))
   b.onclick = () => page(b.dataset.page);
 function invalidate() {
+  ocean?.clear();
   worker?.terminate();
   worker = null;
   items = [];
   complete = false;
   runKey = "";
 }
-let fieldCount = 50;
-function layout() {
-  let n = fieldCount,
-    cols = Math.min(n, Math.ceil(Math.sqrt(n * 1.85)));
-  if (innerWidth < 720) cols = innerWidth < 480 ? 3 : 5;
-  $("field").style.gridTemplateColumns = "repeat(" + cols + ",1fr)";
-  $("field").style.gridAutoRows =
-    "minmax(" +
-    Math.max(84, Math.floor((innerWidth / cols) * 0.76)) +
-    "px,1fr)";
-}
-window.addEventListener("resize", layout);
-function shuffle() {
-  for (let { c } of items) {
-    c.style.transform =
-      "translate(" +
-      (Math.random() * 12 - 6) +
-      "%," +
-      (Math.random() * 12 - 6) +
-      "%) rotate(" +
-      Math.random() * 360 +
-      "deg)";
-    c.parentElement.style.order = Math.floor(Math.random() * 10000);
-  }
-}
-function labelIDs() {
-  $("reveal").textContent = shown ? "Hide IDs" : "Reveal IDs";
-  for (let { label } of items) label.hidden = !shown;
-}
-function paintAll() {
-  let g = +$("growth").value;
-  $("mm").textContent = g + " mm";
-  for (let { c, z, item, itemScale } of items)
-    paint(c, z, g, itemScale, item.parameters.unit);
-}
-$("growth").oninput = paintAll;
-$("shuffle").onclick = shuffle;
-$("reveal").onclick = () => {
-  shown = !shown;
-  labelIDs();
-};
 $("preview").onclick = () => page("sea");
 $("batch").onclick = () => {
   page("sea");
@@ -528,30 +488,15 @@ function start(saved) {
     hash = JSON.stringify(config);
   if (hash === runKey) return;
   invalidate();
-  fieldCount = n;
+  ocean ??= dive($, download);
+  ocean.begin(n);
   auto = false;
   $("produce").hidden = !!saved;
   runKey = hash;
-  shown = false;
-  labelIDs();
-  layout();
-  $("field").replaceChildren();
   $("cancel").hidden = false;
   $("produce").disabled = true;
   let caption = saved ? "Registry" : batchID(p);
   $("count").textContent = caption + " · 0 / " + n;
-  if (!$("field").style.backgroundImage) seabed($("field"));
-  scale =
-    74 /
-    (Math.max(
-      ...(saved || [{ parameters: p }]).map((e) =>
-        Math.max(
-          e.parameters.diameter,
-          e.parameters.pipeOD / 2 + e.parameters.wall,
-        ),
-      ),
-    ) +
-      12);
   worker = new Worker("./worker.js", { type: "module" });
   worker.onerror = () => {
     status("Batch worker failed.");
@@ -570,21 +515,8 @@ function start(saved) {
       return;
     }
     if (item) {
-      let b = document.createElement("button"),
-        label = document.createElement("span"),
-        c = document.createElement("canvas");
-      c.width = c.height = 172;
-      label.textContent = item.id;
-      label.hidden = !shown;
-      b.setAttribute("aria-label", "Toggle identifier " + (items.length + 1));
-      b.onclick = () => (label.hidden = !label.hidden);
-      b.append(c, label);
-      $("field").append(b);
-      let itemScale = Math.min(scale, 74 / (Math.max(...item.profile[0]) + 9));
-      let z = relief(data, itemScale);
-      items.push({ c, z, item, data, label, itemScale });
-      c.style.transform = "rotate(" + Math.random() * 360 + "deg)";
-      paint(c, z, +$("growth").value, itemScale, item.parameters.unit);
+      items.push({ item, data });
+      ocean.add(item, data);
     }
     $("count").textContent =
       caption +
@@ -604,15 +536,6 @@ function start(saved) {
         status("Incomplete batch. Lower the threshold or change settings.");
         return;
       }
-      scale =
-        74 /
-        (Math.max(...items.map((x) => Math.max(...x.item.profile[0]))) + 9);
-      for (let x of items) {
-        x.z = relief(x.data, scale);
-        x.itemScale = scale;
-      }
-      paintAll();
-      shuffle();
       if (saved) complete = false;
       if (auto) produce();
     }

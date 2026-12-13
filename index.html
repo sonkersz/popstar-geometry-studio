@@ -83,7 +83,9 @@
           <label
             >Quantity<select id="batchsize">
               <option>10</option>
-              <option selected>50</option>
+              <option selected>15</option>
+              <option>20</option>
+              <option>50</option>
               <option>100</option>
             </select></label
           ><label
@@ -121,23 +123,56 @@
     </main>
     <div id="sea" hidden>
       <div class="bar">
-        <strong id="count"></strong><button id="shuffle">Shuffle</button
-        ><label
-          >Growth
-          <input
-            type="range"
-            id="growth"
-            min="0"
-            max="8"
-            step=".5"
-            value="3"
-          /><output id="mm">3 mm</output></label
-        >
-        <button id="reveal">Reveal IDs</button
-        ><button id="cancel">Cancel</button
-        ><button id="produce" class="primary">Register &amp; export ZIP</button>
+        <strong id="count"></strong> <button id="shuffle">Shuffle</button
+        ><button id="reveal">Reveal IDs</button>
+        <button id="photo">Save PNG</button><button id="cancel">Cancel</button>
+        <button id="produce" class="primary">Register &amp; export ZIP</button>
       </div>
-      <div id="floor"><div id="field"></div></div>
+      <div id="dive">
+        <div id="floor">
+          <canvas
+            id="water"
+            aria-label="Underwater site. Drag to orbit, scroll to zoom and select a marker for a close-up."
+          ></canvas>
+          <div id="field"></div>
+          <div class="views">
+            <button id="site">Fit site</button><button id="overhead">Top</button
+            ><button id="oblique">Angled</button
+            ><button id="single">Close-up</button>
+          </div>
+        </div>
+        <aside>
+          <section>
+            <h2>Camera</h2>
+            <div class="row">
+              <button id="prev" aria-label="Previous marker">←</button
+              ><output id="focus">Site</output
+              ><button id="next" aria-label="Next marker">→</button>
+            </div>
+            <div id="cameraControls"></div>
+          </section>
+          <section>
+            <h2>Water</h2>
+            <div id="waterControls"></div>
+          </section>
+          <section>
+            <h2>Biofouling</h2>
+            <div class="row" id="ages">
+              <button data-mm="0">Clean</button
+              ><button data-mm="4" class="active">Light</button
+              ><button data-mm="10">Heavy</button>
+            </div>
+            <div id="bioControls"></div>
+            <button id="compare" class="full">Show clean</button
+            ><button id="pattern" class="full">Change growth pattern</button>
+          </section>
+          <section>
+            <h2>Site</h2>
+            <div id="siteControls"></div>
+            <button id="restore" class="full">Reset simulation</button>
+          </section>
+        </aside>
+      </div>
     </div>
     <div id="library" hidden>
       <div class="bar">

@@ -157,3 +157,33 @@ test("forked and folded batch families keep their intended openings", () => {
     }
   }
 });
+
+import { surface, colonize, patch, growthAt } from "./ocean.js";
+test("patchy preview is deterministic, reversible and preserves clean STL bytes", () => {
+  const bytes = stl(model({ seed: 1041 })),
+    snapshot = bytes.slice(),
+    shell = surface(bytes);
+  const pos = shell.geo.attributes.position.array;
+  const colonies = colonize(shell, 310, 10, 90);
+  assert.ok(colonies.length > 0);
+  const fouled = pos.slice();
+  assert.notDeepEqual(fouled, shell.base);
+  colonize(shell, 310, 0, 90);
+  assert.deepEqual(pos, shell.base);
+  colonize(shell, 310, 10, 0);
+  assert.deepEqual(pos, shell.base);
+  assert.deepEqual(colonize(shell, 310, 10, 90), colonies);
+  assert.deepEqual(pos, fouled);
+  colonize(shell, 311, 10, 90);
+  assert.notDeepEqual(pos, fouled);
+  assert.deepEqual(bytes, snapshot);
+  shell.geo.dispose();
+});
+test("growth envelope is bounded and increases with coverage", () => {
+  for (let i = 0; i < 100; i++) {
+    let value = patch(i, i * 1.4, i * 0.38, 1),
+      a = growthAt(value, 12, 40),
+      b = growthAt(value, 12, 90);
+    assert.ok(a >= 0 && a <= b && b <= 12);
+  }
+});
