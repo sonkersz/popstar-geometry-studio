@@ -18,7 +18,6 @@ body {
 header,
 .bar,
 .row,
-h1,
 label,
 h2,
 .metric,
@@ -38,18 +37,9 @@ header,
   flex-wrap: wrap;
 }
 header {
-  height: 64px;
+  justify-content: flex-end;
+  height: 54px;
   position: relative;
-}
-h1 {
-  margin: 0;
-  font-size: 17px;
-  letter-spacing: -0.5px;
-}
-h1 span {
-  color: #727278;
-  font-weight: 400;
-  margin-left: -3px;
 }
 nav,
 .views {
@@ -107,7 +97,7 @@ nav button.active,
 main {
   display: grid;
   grid-template-columns: 254px minmax(0, 1fr) 270px;
-  height: calc(100dvh - 64px);
+  height: calc(100dvh - 54px);
 }
 aside {
   background: white;
@@ -370,9 +360,7 @@ output {
   section {
     padding: 14px 10px;
   }
-  h1 span {
-    display: none;
-  }
+
   .views button {
     padding: 7px;
   }
@@ -402,12 +390,14 @@ output {
     min-height: 390px;
   }
   header {
-    height: 106px;
+    height: 54px;
+    justify-content: space-between;
     padding: 10px 14px;
     align-items: flex-start;
   }
   nav {
-    bottom: 10px;
+    position: static;
+    transform: none;
   }
   .bar {
     gap: 7px;
@@ -429,5 +419,17 @@ output {
   }
   .views button {
     padding: 7px 9px;
+  }
+}
+
+@media (max-width: 520px) {
+  header {
+    padding: 10px 6px;
+    gap: 3px;
+  }
+  nav button,
+  #export {
+    padding: 7px 8px;
+    font-size: 12px;
   }
 }

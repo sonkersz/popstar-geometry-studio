@@ -133,3 +133,27 @@ for (let n of [10, 50, 100])
     assert.equal(list.length, n);
     if (n === 100) assert.ok(attempts > n);
   });
+
+import { createHash } from "node:crypto";
+import { canopy } from "./core.js";
+test("v3 registered designs retain original STL bytes", () => {
+  assert.equal(
+    createHash("sha256")
+      .update(stl(model({}, 0, false, canopy)))
+      .digest("hex"),
+    "8f26911797be87976ce1a571e41efb0129c9790078f92f800d0b3acf45f12836",
+  );
+});
+test("forked and folded batch families keep their intended openings", () => {
+  for (let seed of [1040, 1041, 1044, 1046]) {
+    for (let unit of [1, 2, 9]) {
+      const mesh = model({ seed, unit });
+      audit(stl(mesh));
+      // Euler characteristic for one closed, orientable triangular surface.
+      assert.equal(
+        mesh.v.length - mesh.f.length / 2,
+        [1041, 1046].includes(seed) ? 0 : 2,
+      );
+    }
+  }
+});

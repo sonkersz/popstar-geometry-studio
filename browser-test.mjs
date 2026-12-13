@@ -27,7 +27,17 @@ try {
   const extract = (path, name) =>
     execFileSync("unzip", ["-p", path, name], { maxBuffer: 4000000 });
   await page.goto(base);
-  await page.waitForSelector("#valid:text-is(\"Watertight\")");
+  await page.waitForSelector('#valid:text-is("Watertight")');
+  assert.equal(await page.locator("header h1,header svg").count(), 0);
+  for (const seed of [1041, 1040, 1046, 1042]) {
+    await page.fill("#p_seed", String(seed));
+    await page.press("#p_seed", "Enter");
+    assert.equal(await page.locator("#valid").innerText(), "Watertight");
+    assert.equal(
+      await page.locator("#id").innerText(),
+      "PS-B00" + seed + "-U0001",
+    );
+  }
   await page.click("[data-view=top]");
   await page.click("[data-view=bottom]");
   let original = await readFile(await download("export"));
@@ -59,7 +69,7 @@ try {
     assert.equal(bytes.length, 84 + 50 * bytes.readUInt32LE(80));
   }
   await page.reload();
-  await page.waitForSelector("#valid:text-is(\"Watertight\")");
+  await page.waitForSelector('#valid:text-is("Watertight")');
   await page.click("[data-page=library]");
   await page.fill("#search", "U0001");
   await page.click("#registry button");

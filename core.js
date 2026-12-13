@@ -287,7 +287,8 @@ import init from "./lib/manifold.js";
 const wasm = await init();
 wasm.setup();
 const M = wasm.Manifold;
-const version = "canopy-v3",
+export const canopy = "canopy-v3";
+const version = "reef-v4",
   legacy = "radial-batch-v2";
 const families = [
   ["Fork", [-58, 58, 178]],
@@ -299,11 +300,18 @@ const families = [
   ["Twin", [0, 135, 213]],
   ["Trident", [-65, 0, 65, 185]],
 ];
-function family(p) {
-  return families[p.seed % families.length];
+const reefFamilies = families.slice();
+reefFamilies[0] = ["Antler", [-50, 74, 184]];
+reefFamilies[1] = ["Fold", [112, 180, 239]];
+reefFamilies[4] = ["Elkhorn", [0, 74, 182, 269]];
+reefFamilies[6] = ["Scroll", [92, 143, 217, 268]];
+function family(p, algorithm = version) {
+  return (algorithm === canopy ? families : reefFamilies)[
+    p.seed % families.length
+  ];
 }
-function plan(p) {
-  let [, layout] = family(p),
+function plan(p, algorithm = version) {
+  let [, layout] = family(p, algorithm),
     r = rng(p.seed),
     u = rng(p.seed ^ Math.imul(p.unit, 0x9e3779b1));
   let count = Math.max(2, layout.length + p.lobes - 5),
@@ -314,7 +322,7 @@ function plan(p) {
     let i = gaps.indexOf(Math.max(...gaps));
     angles.splice(i + 1, 0, angles[i] + gaps[i] / 2);
   }
-  let spread = 0.36 + p.asymmetry * 0.009,
+  let spread = 0.36 + p.asymmetry * 0.009 + (algorithm === version ? 0.26 : 0),
     dominant = Math.floor(u() * count);
   return angles.map((angle, i) => {
     let a =
@@ -379,11 +387,57 @@ function model(
     if (ch) profile.push([r, ch]);
     let solid = keep(M.revolve([profile], 128));
     if (!coupon) {
-      let arms = plan(p),
+      let arms = plan(p, algorithm),
         hub = Math.max(12, p.diameter * 0.234, p.hole / 2 + 5),
         k = 3 + p.smoothness * 0.066;
       let mid = Math.max(hub + 2, p.height * 0.48),
         root = Math.min(R, hub);
+      // New families retain their topology across a batch. All variation is
+      // derived from the two IDs so rejected neighbours never change a unit.
+      const kind = algorithm === version ? p.seed % 8 : -1;
+      const random = rng(Math.imul(p.unit, 0x41c64e6d) ^ p.seed);
+      let fold,
+        forks = [];
+      if (kind === 1 || kind === 6) {
+        const width = 6.3 + (2.1 * p.lobeSize) / 100;
+        const radius =
+          width + Math.max(9, p.diameter * (0.15 + 0.09 * random()));
+        const tilt = (random() - 0.5) * 0.42;
+        const cx = hub + radius - 4;
+        const stretch =
+          kind === 1 ? 0.85 + 0.28 * random() : 1.23 + 0.25 * random();
+        fold = { width, radius, cx, tilt, stretch };
+        for (const a of arms) {
+          // Keep companion branches clear of the aperture.
+          a.x = Math.min(a.x, 0);
+          a.x *= 1.12;
+        }
+      }
+      if (kind === 0 || kind === 4) {
+        const index = kind === 0 ? 0 : Math.floor(random() * arms.length);
+        const a = arms[index],
+          angle = Math.atan2(a.y, a.x);
+        const reach = Math.max(15, p.diameter * 0.34);
+        a.x = reach * Math.cos(angle);
+        a.y = reach * Math.sin(angle);
+        a.z = Math.max(a.z, reach + 4);
+        a.radius = Math.max(8, a.radius);
+        for (const sign of [-1, 1]) {
+          let yaw = angle + sign * (0.61 + 0.37 * random());
+          let len = (0.33 + 0.16 * random()) * p.diameter;
+          let x = len * Math.cos(yaw),
+            y = len * Math.sin(yaw),
+            z = len * (0.64 + 0.42 * random());
+          forks.push({
+            a,
+            x,
+            y,
+            z,
+            inv: 1 / (x * x + y * y + z * z),
+            w: 6.1 + random() * 2.6,
+          });
+        }
+      }
       let bound =
         Math.max(
           R,
@@ -398,6 +452,26 @@ function model(
         k +
         growth +
         4;
+      if (fold) {
+        bound = Math.max(
+          bound,
+          fold.cx + fold.radius + fold.width + growth + 5,
+        );
+        high = Math.max(
+          high,
+          mid + fold.cx + fold.radius + fold.width + growth + 12,
+        );
+      }
+      for (let b of forks) {
+        bound = Math.max(
+          bound,
+          Math.max(Math.abs(b.a.x + b.x), Math.abs(b.a.y + b.y)) +
+            b.w +
+            growth +
+            k,
+        );
+        high = Math.max(high, b.a.z + b.z + b.w + growth + k);
+      }
       let branches = arms.map(({ x, y, z, radius }) => {
         let start = Math.min(mid * 0.56, z * 0.38),
           dz = z - start,
@@ -419,6 +493,30 @@ function model(
             (x - v * a) ** 2 + (y - v * b) ** 2 + (z - s - v * c) ** 2,
           );
           f = blend(f, w + (Math.max(w, root * 0.82) - w) * (1 - v) - dist, k);
+        }
+        for (let b of forks) {
+          let X = x - b.a.x,
+            Y = y - b.a.y,
+            Z = z - b.a.z;
+          let v = Math.max(
+            0,
+            Math.min(1, (X * b.x + Y * b.y + Z * b.z) * b.inv),
+          );
+          let dist = Math.sqrt(
+            (X - b.x * v) ** 2 + (Y - b.y * v) ** 2 + (Z - b.z * v) ** 2,
+          );
+          f = blend(f, b.w - dist, k * 0.7);
+        }
+        if (fold) {
+          let { cx, radius, width, tilt, stretch } = fold;
+          let Y = y / stretch;
+          let arc = Math.sqrt((x - cx) ** 2 + Y * Y) - radius;
+          let rise = z - mid - 0.77 * (x - hub + 4) - tilt * y;
+          f = blend(
+            f,
+            width - Math.sqrt(arc * arc + 0.61 * rise * rise),
+            k * 0.78,
+          );
         }
         let shoulder = -blend(-f, d - R - Math.max(0, z - 2) * 1.08, 2);
         let joint = smooth((z - 1) / 6);
@@ -481,7 +579,12 @@ function model(
     if (
       solid.status() !== "NoError" ||
       parts.length !== 1 ||
-      (!coupon && !growth && !tool && solid.genus() !== (p.hole ? 1 : 0))
+      (!coupon &&
+        !growth &&
+        !tool &&
+        solid.genus() !==
+          (p.hole ? 1 : 0) +
+            (algorithm === version && [1, 6].includes(p.seed % 8) ? 1 : 0))
     )
       throw Error("Unexpected shell or opening. Adjust the shape.");
     let { vertProperties: v0, triVerts: f0 } = solid.getMesh(),

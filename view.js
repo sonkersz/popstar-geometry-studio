@@ -1,7 +1,7 @@
 import * as T from "./lib/view.js";
 import { rng } from "./core.js";
 const directions = {
-  iso: [0.75, -1, 0.78],
+  iso: [-0.75, -1, 1],
   top: [0, -0.00001, 1],
   bottom: [0, -0.00001, -1],
   front: [0, -1, 0],

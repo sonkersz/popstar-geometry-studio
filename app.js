@@ -10,9 +10,9 @@ import {
   validate,
   version,
   legacy,
+  canopy,
   family,
   signature,
-  outline,
 } from "./core.js";
 import { viewer, imported, relief, paint, seabed, silhouette } from "./view.js";
 import { nearest, entry } from "./batch.js";
@@ -99,8 +99,15 @@ function draw(target, mesh, yaw, pitch) {
       [Infinity, -Infinity],
     ),
   );
-  const scale = (0.84 * w) / Math.max(...bounds.map(([a, b]) => b - a));
-  c.fillStyle = "white";
+  const scale =
+    0.88 *
+    Math.min(
+      w / (bounds[0][1] - bounds[0][0]),
+      h / (bounds[1][1] - bounds[1][0]),
+    );
+  c.resetTransform();
+  c.clearRect(0, 0, w, h);
+  c.fillStyle = target.id === "top" ? "#f5f5f7" : "white";
   c.fillRect(0, 0, w, h);
   c.translate(w / 2, h / 2);
   c.scale(scale, -scale);
@@ -148,7 +155,7 @@ async function refs(mesh) {
     ["front", 0, 0],
     ["side", Math.PI / 2, 0],
     ["top", 0, Math.PI / 2],
-    ["iso", Math.atan(0.75), Math.atan(0.78 / 1.25)],
+    ["iso", Math.atan(-0.75), Math.atan(1 / 1.25)],
   ]) {
     let c = document.createElement("canvas");
     c.width = c.height = 450;
@@ -190,7 +197,7 @@ function refresh() {
   $("id").textContent = uid(p);
   $("batchInfo").textContent = tool
     ? "Boolean · export only"
-    : (algorithm === legacy ? "Radial v2" : family(p)[0]) +
+    : (algorithm === legacy ? "Radial v2" : family(p, algorithm)[0]) +
       " · " +
       members.length +
       " registered";
@@ -252,7 +259,7 @@ function showMesh() {
   }
   canvas.style.visibility = "visible";
   view.set(preview);
-  silhouette($("top"), outline(preview));
+  draw($("top"), preview, 0, Math.PI / 2);
 }
 $("foul").oninput = showMesh;
 for (let b of document.querySelectorAll("[data-view]"))
@@ -317,12 +324,50 @@ $("save").onclick = () => {
   setParams(p);
 };
 let matches = [];
+// Outer radii alone cannot show open loops. Draw visible registry previews
+// from the mesh and cache the small rasters during this session.
+const thumbnails = new Map();
+const visible = new Set();
+let rendering = false;
+function renderNext() {
+  let c = visible.values().next().value;
+  if (!c) {
+    rendering = false;
+    return;
+  }
+  rendering = true;
+  visible.delete(c);
+  let e = c.record;
+  if (c.isConnected) {
+    draw(c, model(e.parameters, 0, false, e.algorithm), 0, Math.PI / 2);
+    let thumb = document.createElement("canvas");
+    thumb.width = thumb.height = c.width;
+    thumb.getContext("2d").drawImage(c, 0, 0);
+    if (thumbnails.size >= 150)
+      thumbnails.delete(thumbnails.keys().next().value);
+    thumbnails.set(e.id, thumb);
+  }
+  requestAnimationFrame(renderNext);
+}
+const observer = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (entry.isIntersecting) {
+      visible.add(entry.target);
+      observer.unobserve(entry.target);
+    }
+  }
+  if (!rendering && visible.size) renderNext();
+});
+
 function library() {
+  observer.disconnect();
+  visible.clear();
   matches = [];
   let q = $("search").value.toLowerCase();
   $("registry").replaceChildren();
   for (let e of reg.slice().reverse()) {
-    let name = e.algorithm === legacy ? "Radial" : family(e.parameters)[0];
+    let name =
+      e.algorithm === legacy ? "Radial" : family(e.parameters, e.algorithm)[0];
     if (!(e.id + " " + name).toLowerCase().includes(q)) continue;
     matches.push(e);
     let b = document.createElement("button"),
@@ -330,7 +375,15 @@ function library() {
     c.width = c.height = 200;
     if (!e.profile)
       e.profile = signature(model(e.parameters, 0, false, e.algorithm));
-    silhouette(c, e.profile[0]);
+    if (thumbnails.has(e.id))
+      c.getContext("2d").drawImage(thumbnails.get(e.id), 0, 0);
+    else {
+      silhouette(c, e.profile[0]);
+      if (e.algorithm === version) {
+        c.record = e;
+        observer.observe(c);
+      }
+    }
     b.append(c, e.id);
     b.title = name;
     b.onclick = () => {
@@ -360,7 +413,7 @@ $("regfile").onchange = async () => {
     let map = new Map(reg.map((e) => [e.id, e])),
       templates = new Map();
     for (let e of [...reg, ...list]) {
-      if (!e.parameters || ![legacy, version].includes(e.algorithm))
+      if (!e.parameters || ![legacy, canopy, version].includes(e.algorithm))
         throw Error("Unsupported record");
       let q = clean(e.parameters),
         template = JSON.stringify({ ...q, unit: 0, algorithm: e.algorithm });
@@ -448,7 +501,8 @@ function labelIDs() {
 function paintAll() {
   let g = +$("growth").value;
   $("mm").textContent = g + " mm";
-  for (let { c, z, item } of items) paint(c, z, g, scale, item.parameters.unit);
+  for (let { c, z, item, itemScale } of items)
+    paint(c, z, g, itemScale, item.parameters.unit);
 }
 $("growth").oninput = paintAll;
 $("shuffle").onclick = shuffle;
@@ -526,10 +580,11 @@ function start(saved) {
       b.onclick = () => (label.hidden = !label.hidden);
       b.append(c, label);
       $("field").append(b);
-      let z = relief(data, scale);
-      items.push({ c, z, item, data, label });
+      let itemScale = Math.min(scale, 74 / (Math.max(...item.profile[0]) + 9));
+      let z = relief(data, itemScale);
+      items.push({ c, z, item, data, label, itemScale });
       c.style.transform = "rotate(" + Math.random() * 360 + "deg)";
-      paint(c, z, +$("growth").value, scale, item.parameters.unit);
+      paint(c, z, +$("growth").value, itemScale, item.parameters.unit);
     }
     $("count").textContent =
       caption +
@@ -552,7 +607,10 @@ function start(saved) {
       scale =
         74 /
         (Math.max(...items.map((x) => Math.max(...x.item.profile[0]))) + 9);
-      for (let x of items) x.z = relief(x.data, scale);
+      for (let x of items) {
+        x.z = relief(x.data, scale);
+        x.itemScale = scale;
+      }
       paintAll();
       shuffle();
       if (saved) complete = false;
