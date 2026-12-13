@@ -1,0 +1,15 @@
+{
+  "type": "module",
+  "scripts": {
+    "test": "node --test test.mjs",
+    "vendor": "esbuild vendor.js --bundle --format=esm --minify --outfile=lib/view.js && cp node_modules/manifold-3d/manifold.{js,wasm} lib/",
+    "browser": "node browser-test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "manifold-3d": "^4.0.0",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.2",
+    "three": "^0.187.0"
+  }
+}

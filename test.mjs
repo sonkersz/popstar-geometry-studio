@@ -1,0 +1,135 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  defaults,
+  model,
+  stl,
+  uid,
+  version,
+  legacy,
+  signature,
+  difference,
+  distance,
+  validate,
+  family,
+} from "./core.js";
+import { screen } from "./batch.js";
+import { imported } from "./view.js";
+
+function audit(bytes) {
+  const d = new DataView(bytes.buffer),
+    n = d.getUint32(80, true),
+    edges = new Map();
+  assert.equal(84 + 50 * n, bytes.length);
+  for (let i = 0; i < n; i++) {
+    let coords = Array.from({ length: 12 }, (_, j) =>
+      d.getFloat32(84 + i * 50 + j * 4, true),
+    );
+    assert.ok(coords.every(Number.isFinite));
+    assert.ok(Math.abs(Math.hypot(...coords.slice(0, 3)) - 1) < 1e-5);
+    let v = [3, 6, 9].map((j) => coords.slice(j, j + 3).join(","));
+    for (let j = 0; j < 3; j++) {
+      let a = v[j],
+        b = v[(j + 1) % 3];
+      assert.notEqual(a, b);
+      let k = a < b ? a + "/" + b : b + "/" + a;
+      let edge = edges.get(k) || [0, 0];
+      edge[0]++;
+      edge[1] += a < b ? 1 : -1;
+      edges.set(k, edge);
+    }
+  }
+  for (let [count, bal] of edges.values()) {
+    assert.equal(count, 2);
+    assert.equal(bal, 0);
+  }
+}
+test("stable identifier, deterministic exports and family variation", () => {
+  assert.equal(uid({ ...defaults, unit: 3 }), "PS-B001042-U0003");
+  assert.deepEqual(stl(model({})), stl(model(defaults)));
+  let a = signature(model({})),
+    b = signature(model({ unit: 2 })),
+    c = signature(model({ seed: 1043 }));
+  assert.ok(distance(a, b) > 2 && distance(a, c) > 2);
+  assert.equal(
+    new Set(Array.from({ length: 8 }, (_, seed) => family({ seed })[0])).size,
+    8,
+  );
+});
+test("independent binary STL edge audit including legacy and hole", () => {
+  for (let m of [
+    model({}),
+    model({ hole: 16 }),
+    model({}, 0, false, legacy),
+    model({ chamfer: 0 }, 0, true),
+  ])
+    audit(stl(m));
+  let m = model({});
+  m.f.pop();
+  assert.throws(() => stl(m));
+});
+test("fit coupon and full bore follow the same dimensions", () => {
+  let p = { pipeOD: 25, clearance: -0.1, depth: 28, wall: 3, chamfer: 1.1 };
+  for (let coupon of [true, false]) {
+    let m = model(p, 0, coupon);
+    for (let [z, r] of [
+      [0, 13.55],
+      [0, 15.45],
+      [1.1, 12.45],
+      [28, 12.45],
+    ]) {
+      assert.ok(
+        m.v.filter(
+          ([x, y, h]) =>
+            Math.abs(h - z) < 1e-4 && Math.abs(Math.hypot(x, y) - r) < 1e-4,
+        ).length >= 120,
+      );
+    }
+  }
+});
+test("rotation, occlusion, and growth screening", () => {
+  let [a, g] = signature(model({}));
+  assert.ok(g.every((x, i) => x >= a[i] + 5.99));
+  assert.ok(difference(a, a.slice(31).concat(a.slice(0, 31))) < 0.001);
+  assert.ok(
+    difference(
+      a,
+      a.map((x, i) => (i < 12 ? x + 6 : x)),
+    ) < 0.001,
+  );
+  assert.ok(validate(model({}, 6)).valid);
+});
+test("imported binary STL union and subtraction", () => {
+  let m = model({}),
+    base = validate(m).vol;
+  for (let cut of [true, false]) {
+    let tool = imported(
+      stl(model({ depth: 12, pipeOD: 10 }, 0, true)).buffer,
+      defaults,
+      m.base,
+      [0, 0, 36],
+      cut,
+    );
+    let result = model({}, 0, false, version, tool);
+    audit(stl(result));
+    assert.ok(cut ? validate(result).vol < base : validate(result).vol > base);
+  }
+});
+for (let n of [10, 50, 100])
+  test(n + " distinct screened exports", () => {
+    let list = [];
+    let { attempts } = screen(
+      { start: defaults, algorithm: version, reg: [], n, threshold: 6.5 },
+      ({ item, data }) => {
+        if (!item) return;
+        assert.ok(data.length > 84);
+        for (let e of list)
+          assert.ok(
+            e.id !== item.id && distance(e.profile, item.profile) >= 6.5,
+          );
+        list.push(item);
+      },
+    );
+    assert.equal(list.length, n);
+    if (n === 100) assert.ok(attempts > n);
+  });

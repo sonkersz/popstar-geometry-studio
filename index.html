@@ -1,51 +1,171 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PopStar Geometry Studio</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f3f5f5;color:#202b31;font:14px system-ui,sans-serif}header{height:64px;background:white;border-bottom:1px solid #d5dddf;display:flex;align-items:center;justify-content:space-between;padding:0 24px}h1{font-size:19px;margin:0}small,.muted{color:#63747b;font-size:12px}main{display:grid;grid-template-columns:275px minmax(300px,1fr) 280px;min-height:calc(100vh - 64px)}aside{background:white;padding:18px;overflow:auto;border-right:1px solid #d5dddf}aside:last-child{border-right:0;border-left:1px solid #d5dddf}h2{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#5c7078;margin:22px 0 12px}h2:first-child{margin-top:0}label{display:flex;justify-content:space-between;align-items:center;margin:11px 0;gap:8px}input[type=number]{width:83px;padding:7px;border:1px solid #ccd5d8;border-radius:4px;background:#fafbfb}input[type=range]{width:105px}button,select{font:inherit;padding:8px 11px;background:white;border:1px solid #c3ced0;border-radius:5px;cursor:pointer;color:inherit}button.primary{background:#205d61;color:white;border-color:#205d61}button:hover{filter:brightness(.95)}button:disabled{opacity:.5;cursor:default}.full{width:100%;margin:5px 0}.stage{display:flex;flex-direction:column;min-width:0;min-height:540px}.toolbar{display:flex;gap:6px;flex-wrap:wrap;padding:12px;border-bottom:1px solid #d5dddf;background:#fff}.viewport{position:relative;flex:1;min-height:440px}canvas{display:block;width:100%;height:100%;position:absolute;touch-action:none;cursor:grab}.foot{padding:12px;border-top:1px solid #d5dddf;font-size:12px;color:#546970}.metric{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid #edf0f0}.ok{color:#216650}.warn{color:#9b5c1a}.registry{max-height:235px;overflow:auto}.registry button{text-align:left;font-size:12px;width:100%;margin:3px 0}.row{display:flex;gap:6px;align-items:center}.row>*{flex:1}.notice{font-size:12px;line-height:1.5;background:#f0f4f4;padding:10px;margin:12px 0}#status{min-height:32px;overflow-wrap:anywhere}@media(max-width:1000px){main{grid-template-columns:220px 1fr}aside:last-child{grid-column:1/-1;border-top:1px solid #d5dddf}}@media(max-width:650px){main{display:flex;flex-direction:column}.stage{order:-1;min-height:480px}.viewport{min-height:380px}header{padding:10px;height:auto}}
-</style></head><body><header><div><h1>PopStar Geometry Studio</h1><small>Browser edition / procedural marine identifiers</small></div><small id="id">PS-B001042-U0001</small></header><main><aside><h2>Batch identity</h2><div id="identity"></div><button id="random" class="full">Generate new batch seed</button><button id="nextUnit" class="full">Next unregistered identifier</button><div id="batchInfo" class="notice"></div><h2>Geometry</h2><div id="controls"></div><h2>Mounting sleeve</h2><div id="mount"></div><div class="notice">Measure actual pipe OD. Positive clearance makes the bore larger; negative clearance creates nominal interference. Print a fit coupon first.</div><h2>Fouling preview</h2><label>Surface growth (mm)<input id="foul" type="range" min="0" max="8" step=".5" value="0"></label><small id="foulval">0 mm · geometric approximation only</small></aside><section class="stage"><div class="toolbar"><button data-view="iso">Isometric</button><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="top">Top</button><button data-view="bottom">Socket</button><button id="reset">Fit view</button></div><div class="viewport"><canvas id="view"></canvas></div><div class="foot">Drag to rotate · Scroll to zoom · Orthographic projection · Export always uses clean geometry</div></section><aside><h2>Mesh report</h2><div id="report"></div><div class="notice">Topology checks are not structural certification. Overhangs and marine durability require slicer inspection and physical tests.</div><button id="export" class="full primary">Export binary STL</button><button id="coupon" class="full">Export fit coupon STL</button><button id="save" class="full">Register identifier</button><button id="refs" class="full">Export reference views (.zip)</button><h2>Batch production</h2><div class="row"><select id="batchsize"><option>10</option><option>50</option><option>100</option></select><button id="batch">Generate ZIP</button></div><label>Min. difference (%)<input id="threshold" type="number" min="0" max="30" step="1" value="4"></label><div id="status" class="muted" role="status"></div><h2>Local registry</h2><div id="registry" class="registry"></div><button id="registryExport" class="full">Export registry JSON</button><button id="registryImport" class="full">Import registry JSON</button><input id="regfile" type="file" accept=".json" hidden><small>Registry stored in this browser only. Share exported JSON with the team to avoid duplicate batch/unit assignments. Older v1 registries are not compatible with this generator.</small></aside></main>
-<script id="core">
-'use strict';
-const TAU=Math.PI*2,N=72;
-const defaults={seed:1042,unit:1,diameter:55,height:50,lobes:5,asymmetry:65,lobeSize:70,smoothness:70,pipeOD:25,clearance:.25,wall:3.2,depth:25,chamfer:1.2};
-const specs={seed:[0,2147483647,1],unit:[1,999999,1],diameter:[40,90,1],height:[30,90,1],lobes:[2,8,1],asymmetry:[0,100,1],lobeSize:[0,100,1],smoothness:[0,100,1],pipeOD:[10,50,.1],clearance:[-1,2,.05],wall:[2.4,8,.1],depth:[12,50,1],chamfer:[0,2,.1]};
-function clean(p){let q={};for(let k in defaults){let [lo,hi,step]=specs[k],v=Number(p[k]);if(!Number.isFinite(v))v=defaults[k];q[k]=Math.max(lo,Math.min(hi,v));if(step===1)q[k]=Math.round(q[k]);}return q;}
-function rng(seed){let a=seed>>>0;return ()=>{a=(a+0x6D2B79F5)|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
-function smooth(t){t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);}
-function model(input, growth=0, coupon=false){let p=clean(input),r=(p.pipeOD+p.clearance)/2,outer=r+p.wall,roof=p.depth+r,base=roof+p.wall+1;let radius=Math.max(outer,p.diameter/2),random=rng(p.seed),individual=rng((p.seed^Math.imul(p.unit,0x9e3779b1))>>>0),phase=Array.from({length:8},()=>random()*TAU),amp=Array.from({length:8},()=>.65+random()*.35),uPhase=Array.from({length:4},()=>individual()*TAU),uAmp=.65+individual()*.55;let v=[],f=[],prev=null;function ring(z,fn){let now=[];for(let j=0;j<N;j++){let a=j*TAU/N,rr=fn(a);now.push(v.length);v.push([rr*Math.cos(a),rr*Math.sin(a),z]);}connect(now);prev=now;}function pole(z){let now=[v.length];v.push([0,0,z]);connect(now);prev=now;}function connect(now){if(!prev)return;for(let j=0;j<N;j++){let k=(j+1)%N;if(prev.length===1)f.push([prev[0],now[k],now[j]]);else if(now.length===1)f.push([prev[j],prev[k],now[0]]);else f.push([prev[j],prev[k],now[k]],[prev[j],now[k],now[j]]);}}
-// Internal tapered roof, bore, entry chamfer and annular mouth. Traverse inside downward then outside upward.
-if(coupon){pole(p.depth+2+p.wall);ring(p.depth,()=>r);}else{pole(roof);ring(p.depth,()=>r);}
-let ch=Math.min(p.chamfer,p.wall-.8);if(ch>0)ring(ch,()=>r);ring(0,()=>r+ch);ring(0,()=>outer);ring(coupon?p.depth+2+p.wall:base,()=>outer);
-if(coupon){pole(p.depth+2+p.wall);return {v,f,p,base,radius};}
-function body(a,t,g){let env=Math.sin(Math.PI*t/1.06);let swell=smooth(t/.27);let end=smooth((t-.62)/.38);let raw=radius*(.82+.18*Math.sin(Math.PI*t));let l=.20*p.lobeSize/100*(1-.6*g/8);let asym=.15*p.asymmetry/100;let soft=1-.65*p.smoothness/100;let w=l*amp[0]*Math.sin(p.lobes*a+phase[0]+t*(phase[1]-Math.PI)*.75)+asym*amp[2]*Math.cos(a+phase[2]+t*2.1)+l*.45*Math.sin(2*a+phase[3]+t*4)+soft*l*.35*Math.cos((p.lobes+1)*a+phase[4]-t*3)+l*.85*uAmp*Math.sin(2*a+uPhase[0]+t*3.2)+l*.70*Math.cos(3*a+uPhase[1]-t*4)+asym*.65*Math.sin(a+uPhase[2]+t*6);let rr=(outer*(1-swell)+raw*(1+w)*swell)*(1-end); // rounded root, broad lobes, taper to tip
-return Math.max(.01,rr+g*Math.sin(Math.PI*t));}
-let steps=Math.ceil(p.height/1.15);for(let k=1;k<steps;k++){let t=k/steps;ring(base+t*p.height,a=>body(a,t,growth));}pole(base+p.height);
-return {v,f,p,base,radius,descriptor:Array.from({length:9},(_,k)=>Array.from({length:36},(_,j)=>body(j*TAU/36,(k+1)/11,0)/radius))};}
-function validate(m){let edges=new Map(),vol=0,deg=0;for(let [a,b,c] of m.f){let A=m.v[a],B=m.v[b],C=m.v[c];let u=B.map((x,i)=>x-A[i]),w=C.map((x,i)=>x-A[i]),n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];if(Math.hypot(...n)<1e-8)deg++;vol+=(A[0]*(B[1]*C[2]-B[2]*C[1])+A[1]*(B[2]*C[0]-B[0]*C[2])+A[2]*(B[0]*C[1]-B[1]*C[0]))/6;for(let [x,y] of [[a,b],[b,c],[c,a]]){let key=x<y?x+','+y:y+','+x;let e=edges.get(key)||[0,0];e[0]++;e[1]+=x<y?1:-1;edges.set(key,e);}}let boundary=0,winding=0;for(let [count,balance] of edges.values()){if(count!==2)boundary++;if(balance!==0)winding++;}return {valid:!boundary&&!winding&&!deg&&vol>0,boundary,winding,deg,vol};}
-function stl(m){let test=validate(m);if(!test.valid)throw Error('Mesh failed topology checks');let b=new ArrayBuffer(84+50*m.f.length),d=new DataView(b);d.setUint32(80,m.f.length,true);let off=84;for(let face of m.f){let [a,c,e]=face.map(i=>m.v[i]),u=c.map((x,i)=>x-a[i]),w=e.map((x,i)=>x-a[i]),n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]],len=Math.hypot(...n)||1;for(let x of [...n.map(x=>x/len),...a,...c,...e]){d.setFloat32(off,x,true);off+=4;}off+=2;}return new Uint8Array(b);}
-function difference(a,b){if(!a||!b)return Infinity;let best=Infinity;for(let s=0;s<36;s++){let sum=0;for(let k=0;k<9;k++)for(let j=0;j<36;j++)sum+=(a[k][j]-b[k][(j+s)%36])**2;best=Math.min(best,Math.sqrt(sum/324)*100);}return best;}
-function batchID(p){return 'PS-B'+String(p.seed).padStart(6,'0');}function uid(p){return batchID(p)+'-U'+String(p.unit).padStart(4,'0');}
-function crc32(a){let c=~0;for(let x of a){c^=x;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (~c)>>>0;}
-function zip(files){let enc=new TextEncoder(),chunks=[],central=[],offset=0,cs=0;for(let [name,data] of files){let n=enc.encode(name),d=typeof data==='string'?enc.encode(data):data,crc=crc32(d),h=new Uint8Array(30+n.length),v=new DataView(h.buffer);v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint32(14,crc,true);v.setUint32(18,d.length,true);v.setUint32(22,d.length,true);v.setUint16(26,n.length,true);h.set(n,30);chunks.push(h,d);let c=new Uint8Array(46+n.length),w=new DataView(c.buffer);w.setUint32(0,0x02014b50,true);w.setUint16(4,20,true);w.setUint16(6,20,true);w.setUint32(16,crc,true);w.setUint32(20,d.length,true);w.setUint32(24,d.length,true);w.setUint16(28,n.length,true);w.setUint32(42,offset,true);c.set(n,46);central.push(c);cs+=c.length;offset+=h.length+d.length;}let e=new Uint8Array(22),q=new DataView(e.buffer);q.setUint32(0,0x06054b50,true);q.setUint16(8,files.length,true);q.setUint16(10,files.length,true);q.setUint32(12,cs,true);q.setUint32(16,offset,true);return new Blob([...chunks,...central,e],{type:'application/zip'});}
-</script>
-<script>
-const $=id=>document.getElementById(id), canvas=$('view'),ctx=canvas.getContext('2d');let p={...defaults},m,preview,reg=[],yaw=.7,pitch=.35,zoom=1,drag=null,scheduled=false;try{reg=JSON.parse(localStorage.getItem('popstar-browser-registry-v2')||'[]');if(!Array.isArray(reg))reg=[];}catch{};
-const names={seed:'Batch seed',unit:'Individual number',diameter:'Body target diameter (mm)',height:'Organic height (mm)',lobes:'Lobe frequency',asymmetry:'Asymmetry (%)',lobeSize:'Lobe size (%)',smoothness:'Smoothness (%)',pipeOD:'Pipe OD (mm)',clearance:'Diametral clearance (mm)',wall:'Sleeve wall (mm)',depth:'Insertion depth (mm)',chamfer:'Entry chamfer (mm)'};
-for(let [k,s] of Object.entries(specs)){let label=document.createElement('label');label.textContent=names[k];let inp=document.createElement('input');inp.type='number';inp.min=s[0];inp.max=s[1];inp.step=s[2];inp.value=p[k];inp.id='p_'+k;inp.addEventListener('change',()=>{setParams({...p,[k]:Number(inp.value)});});label.append(inp);$(['seed','unit'].includes(k)?'identity':['pipeOD','clearance','wall','depth','chamfer'].includes(k)?'mount':'controls').append(label);}
-function batchEntries(seed){return reg.filter(e=>e.parameters.seed===seed);}function batchTemplate(q){let a=batchEntries(q.seed);return a.length?{...a[0].parameters,seed:q.seed,unit:q.unit}:q;}function setParams(q){p=clean(batchTemplate(clean(q)));for(let k in p)$('p_'+k).value=p[k];refresh();}function nextFree(seed,start=1){let used=new Set(batchEntries(seed).map(e=>e.parameters.unit));while(start<=999999&&used.has(start))start++;return start;}
-function project(v,yaw,pitch){let x=v[0]*Math.cos(yaw)-v[1]*Math.sin(yaw),y=v[0]*Math.sin(yaw)+v[1]*Math.cos(yaw);return [x,v[2]*Math.cos(pitch)-y*Math.sin(pitch),y*Math.cos(pitch)+v[2]*Math.sin(pitch)];}
-function draw(target,mesh,y,pit,z=1,sil=false){let c=target.getContext('2d'),w=target.width,h=target.height;let vs=mesh.v.map(v=>project(v,y,pit));let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;for(let [x,y] of vs){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}let scale=Math.min(w*.76/(maxX-minX||1),h*.82/(maxY-minY||1))*z,ox=w/2-scale*(minX+maxX)/2,oy=h/2+scale*(minY+maxY)/2;c.fillStyle=sil?'#fff':'#e8edee';c.fillRect(0,0,w,h);if(!sil){c.strokeStyle='#d7dfe0';c.lineWidth=1;let step=20*scale;for(let x=ox%step;x<w;x+=step){c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke();}for(let yy=oy%step;yy<h;yy+=step){c.beginPath();c.moveTo(0,yy);c.lineTo(w,yy);c.stroke();}}
-let faces=mesh.f.map(f=>({f,d:(vs[f[0]][2]+vs[f[1]][2]+vs[f[2]][2])/3})).sort((a,b)=>a.d-b.d);for(let {f} of faces){let [a,b,e]=f.map(i=>vs[i]),u=b.map((x,i)=>x-a[i]),v=e.map((x,i)=>x-a[i]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],len=Math.hypot(...n)||1;let light=Math.max(0,(.3*n[0]+.55*n[1]-.78*n[2])/len),val=.45+.55*light;c.fillStyle=sil?'#151b1c':`rgb(${Math.round(220*val)},${Math.round(152*val)},${Math.round(83*val)})`;c.strokeStyle=c.fillStyle;c.lineWidth=.65;c.beginPath();c.moveTo(ox+a[0]*scale,oy-a[1]*scale);c.lineTo(ox+b[0]*scale,oy-b[1]*scale);c.lineTo(ox+e[0]*scale,oy-e[1]*scale);c.closePath();c.fill();c.stroke();}if(!sil){c.fillStyle='#52686f';c.font='12px system-ui';c.fillText('ORTHOGRAPHIC · '+Math.round(20*scale)+' px / 20 mm',12,h-14);}}
-function requestDraw(){if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;let rect=canvas.getBoundingClientRect();canvas.width=Math.max(1,Math.round(rect.width));canvas.height=Math.max(1,Math.round(rect.height));draw(canvas,preview,yaw,pitch,zoom);});}
-function nearest(mesh,entries=reg){let vals=entries.filter(e=>e.id!==uid(mesh.p)).map(e=>difference(mesh.descriptor,e.descriptor));return vals.length?Math.min(...vals):Infinity;}
-function refresh(){m=model(p);preview=Number($('foul').value)?model(p,Number($('foul').value)):m;let t=validate(m),bound=[0,1,2].map(i=>{let a=m.v.map(v=>v[i]);return Math.max(...a)-Math.min(...a);}),d=nearest(m);$('id').textContent=uid(p);let members=batchEntries(p.seed),locked=members.length>0;$('batchInfo').textContent=batchID(p)+' · '+members.length+' registered. '+(locked?'Batch geometry and mounting settings are locked.':'Adjust geometry before registering the first member.');for(let k in p)if(!['seed','unit'].includes(k))$('p_'+k).disabled=locked;$('report').replaceChildren();for(let [label,value,ok] of [['Closed edges',t.boundary?'FAIL':'Pass',!t.boundary],['Consistent winding',t.winding?'FAIL':'Pass',!t.winding],['Nondegenerate faces',t.deg?'FAIL':'Pass',!t.deg],['Volume',(t.vol/1000).toFixed(2)+' cm³',t.vol>0],['Bounds',bound.map(x=>x.toFixed(1)).join(' × ')+' mm',null],['Socket bore',(p.pipeOD+p.clearance).toFixed(2)+' mm',null],['Nearest registered',Number.isFinite(d)?d.toFixed(1)+'%':'None',null],['Triangles',m.f.length.toLocaleString(),null]]){let el=document.createElement('div');el.className='metric';let a=document.createElement('span'),b=document.createElement('strong');a.textContent=label;b.textContent=value;b.className=ok===null?'':ok?'ok':'warn';el.append(a,b);$('report').append(el);} $('export').disabled=!t.valid;requestDraw();}
-function status(s){$('status').textContent=s;}
-function download(data,name,type='application/octet-stream'){let url=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type}));let a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
-function entry(mesh){return {id:uid(mesh.p),parameters:mesh.p,descriptor:mesh.descriptor,batchId:batchID(mesh.p),batchSeed:mesh.p.seed,individualNumber:mesh.p.unit,algorithm:'radial-batch-v2',created:new Date().toISOString()};}
-function updateRegistry(){try{localStorage.setItem('popstar-browser-registry-v2',JSON.stringify(reg));}catch{status('Registry storage unavailable. Export JSON to preserve entries.');}$('registry').replaceChildren();for(let e of reg.slice().reverse()){let b=document.createElement('button');b.textContent=e.id+' · '+e.parameters.lobes+' lobes';b.onclick=()=>setParams(e.parameters);$('registry').append(b);}}
-$('random').onclick=()=>{let seed;do{seed=crypto.getRandomValues(new Uint32Array(1))[0]&0x7fffffff;}while(batchEntries(seed).length||seed===p.seed);setParams({...p,seed,unit:1});status('New batch created. Register the first identifier to lock the batch settings.');};$('nextUnit').onclick=()=>{let n=nextFree(p.seed,p.unit+1);if(n>999999){status('No higher individual numbers available.');return;}setParams({...p,unit:n});};$('reset').onclick=()=>{zoom=1;requestDraw();};$('foul').oninput=()=>{$('foulval').textContent=$('foul').value+' mm · geometric approximation only';refresh();};for(let b of document.querySelectorAll('[data-view]'))b.onclick=()=>{let [y,a]=({iso:[.7,.35],front:[0,0],side:[Math.PI/2,0],top:[0,Math.PI/2],bottom:[0,-Math.PI/2]})[b.dataset.view];yaw=y;pitch=a;requestDraw();};canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};canvas.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.012;pitch=Math.max(-Math.PI/2,Math.min(Math.PI/2,pitch+(e.clientY-drag[1])*.012));drag=[e.clientX,e.clientY];requestDraw();};canvas.onpointerup=canvas.onpointercancel=()=>drag=null;canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.4,Math.min(3,zoom*Math.exp(-e.deltaY*.001)));requestDraw();},{passive:false});new ResizeObserver(requestDraw).observe(canvas.parentElement);
-$('export').onclick=()=>{try{download(stl(m),uid(p)+'.stl');status('STL exported. Inspect in slicer before printing.');}catch(e){status(e.message);}};$('coupon').onclick=()=>{try{download(stl(model(p,0,true)),`fit-coupon-${p.pipeOD}-${p.clearance}.stl`);status('Coupon exported.');}catch(e){status(e.message);}};
-$('save').onclick=()=>{if(reg.some(e=>e.id===uid(p))){status('This batch and individual number are already registered. Choose the next individual.');return;}if(nearest(m)<Number($('threshold').value)){status('Candidate too similar to registered geometry. Choose the next individual, or adjust the threshold.');return;}reg.push(entry(m));updateRegistry();refresh();status('Identifier registered. Export its STL separately.');};
-$('registryExport').onclick=()=>download(JSON.stringify(reg,null,2),'popstar-registry.json','application/json');$('registryImport').onclick=()=>$('regfile').click();$('regfile').onchange=async()=>{try{let a=JSON.parse(await $('regfile').files[0].text());if(!Array.isArray(a)||a.length>5000)throw Error('Invalid registry');let map=new Map(reg.map(e=>[e.id,e]));for(let e of a){if(!e.parameters||e.algorithm!=='radial-batch-v2')throw Error('Only batch-v2 registries are supported. Keep older exports as separate archives.');let t=model(e.parameters);if(e.id!==uid(t.p))throw Error('Invalid identifier');let existing=map.get(e.id);if(existing&&JSON.stringify(clean(existing.parameters))!==JSON.stringify(t.p))throw Error('Conflicting identifier: '+e.id);let sameBatch=[...map.values()].find(x=>x.parameters.seed===t.p.seed);if(sameBatch&&Object.keys(defaults).some(k=>k!=='unit'&&clean(sameBatch.parameters)[k]!==t.p[k]))throw Error('Conflicting batch settings: '+batchID(t.p));if(!existing)map.set(e.id,entry(t));}reg=[...map.values()];updateRegistry();refresh();status('Registry merged.');}catch(e){status(e.message);}$('regfile').value='';};
-async function refs(mesh){let files=[];for(let [name,y,a] of [['front',0,0],['side',Math.PI/2,0],['top',0,Math.PI/2],['iso',.7,.35]]){let c=document.createElement('canvas');c.width=c.height=450;draw(c,mesh,y,a,1,true);let b=await new Promise(r=>c.toBlob(r,'image/png'));files.push([uid(mesh.p)+'-'+name+'.png',new Uint8Array(await b.arrayBuffer())]);}return files;}
-$('refs').onclick=async()=>{try{let mesh=m;download(zip([...await refs(mesh),[uid(mesh.p)+'.json',JSON.stringify(entry(mesh),null,2)]]),uid(mesh.p)+'-references.zip');}catch(e){status(e.message);}};
-$('batch').onclick=async()=>{let n=Number($('batchsize').value),threshold=Math.max(0,Math.min(30,Number($('threshold').value)||0)),files=[],accepted=[],start={...p},unit=nextFree(p.seed,p.unit),attempts=0,limit=n*40; $('batch').disabled=true;try{while(accepted.length<n&&attempts<limit&&unit<=999999){attempts++;let mesh=model({...start,unit});unit=nextFree(start.seed,unit+1);if(!reg.some(e=>e.id===uid(mesh.p))&&!accepted.some(e=>e.id===uid(mesh.p))&&nearest(mesh,[...reg,...accepted])>=threshold){files.push([uid(mesh.p)+'.stl',stl(mesh)]);accepted.push(entry(mesh));}if(attempts%4===0){status(`Accepted ${accepted.length}/${n} · ${attempts} attempts`);await new Promise(r=>setTimeout(r,0));}}if(accepted.length){files.push(['registry.json',JSON.stringify(accepted,null,2)]);reg.push(...accepted);updateRegistry();setParams(start);download(zip(files),batchID(start)+'-batch.zip');}status(`Accepted ${accepted.length}/${n} after ${attempts} attempts. ${accepted.length<n?'Lower threshold or adjust geometry.':''}`);}catch(e){status(e.message);}finally{$('batch').disabled=false;}};
-updateRegistry();refresh();
-</script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>PopStar Geometry Studio</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>
+        <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="#0071e3" />
+          <path
+            d="M16 5L26 11V22L16 27L6 22V11ZM6 11L16 17L26 11M16 17V27M11 8L21 14"
+            fill="none"
+            stroke="white"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          /></svg
+        >PopStar <span>Geometry Studio</span>
+      </h1>
+      <nav>
+        <button data-page="design">Design</button
+        ><button data-page="sea">Seafloor</button
+        ><button data-page="library">Registry</button>
+      </nav>
+      <button class="primary" id="export">↓ &nbsp; Export STL</button>
+    </header>
+    <main id="design">
+      <aside>
+        <section>
+          <h2>Identity</h2>
+          <div id="identity"></div>
+          <div class="row">
+            <button id="random">New batch</button
+            ><button id="nextUnit">Next unit →</button>
+          </div>
+        </section>
+        <section>
+          <h2>Geometry <span id="lock"></span></h2>
+          <div id="controls"></div>
+        </section>
+        <section>
+          <h2>Sleeve <span>mm</span></h2>
+          <div id="mount"></div>
+          <button id="coupon" class="full">Export fit coupon</button>
+        </section>
+      </aside>
+      <div class="stage">
+        <div class="title">
+          <strong id="id"></strong>
+          <div id="batchInfo"></div>
+        </div>
+        <canvas id="view"></canvas>
+        <div class="tools">
+          <button id="reset" title="Fit view" aria-label="Fit view">⛶</button
+          ><button id="plus" aria-label="Zoom in">+</button
+          ><button id="minus" aria-label="Zoom out">−</button
+          ><button id="wire" aria-label="Wireframe" title="Wireframe">△</button>
+        </div>
+        <div class="views">
+          <button data-view="iso">Iso</button
+          ><button data-view="front">Front</button
+          ><button data-view="side">Side</button
+          ><button data-view="top">Top</button
+          ><button data-view="bottom">Socket</button>
+        </div>
+      </div>
+      <aside>
+        <section>
+          <h2>Top view</h2>
+          <canvas id="top" width="420" height="230"></canvas>
+          <label
+            >Growth
+            <input
+              id="foul"
+              type="range"
+              min="0"
+              max="8"
+              step=".5"
+              value="0"
+            /><output id="foulval">0 mm</output></label
+          >
+        </section>
+        <section>
+          <h2>Mesh <span id="valid"></span></h2>
+          <div id="report"></div>
+          <button class="full primary" id="save">Register identifier</button
+          ><button class="full" id="refs">Reference views</button>
+        </section>
+        <section>
+          <h2>Batch</h2>
+          <label
+            >Quantity<select id="batchsize">
+              <option>10</option>
+              <option selected>50</option>
+              <option>100</option>
+            </select></label
+          ><label
+            >Min. difference (%)<input
+              id="threshold"
+              title="Minimum top-outline difference at 0 and 6 mm growth, with a 60° sector hidden"
+              type="number"
+              min=".1"
+              max="30"
+              step=".1"
+              value="6.5"
+          /></label>
+          <button class="full" id="preview">Preview on seafloor</button
+          ><button class="full" id="batch">Generate ZIP</button>
+        </section>
+        <section>
+          <details>
+            <summary>STL Boolean</summary>
+            <input type="file" id="tool" accept=".stl" /><label
+              >Operation<select id="operation">
+                <option>Subtract</option>
+                <option>Union</option>
+              </select></label
+            >
+            <label>X (mm)<input type="number" value="0" id="tx" /></label
+            ><label>Y (mm)<input type="number" value="0" id="ty" /></label
+            ><label
+              >Z above base (mm)<input type="number" value="24" id="tz"
+            /></label>
+            <button class="full" id="apply">Preview Boolean</button
+            ><button class="full" id="clear">Clear tool</button>
+          </details>
+        </section>
+      </aside>
+    </main>
+    <div id="sea" hidden>
+      <div class="bar">
+        <strong id="count"></strong><button id="shuffle">Shuffle</button
+        ><label
+          >Growth
+          <input
+            type="range"
+            id="growth"
+            min="0"
+            max="8"
+            step=".5"
+            value="3"
+          /><output id="mm">3 mm</output></label
+        >
+        <button id="reveal">Reveal IDs</button
+        ><button id="cancel">Cancel</button
+        ><button id="produce" class="primary">Register &amp; export ZIP</button>
+      </div>
+      <div id="floor"><div id="field"></div></div>
+    </div>
+    <div id="library" hidden>
+      <div class="bar">
+        <strong>Registry</strong
+        ><input
+          id="search"
+          type="search"
+          placeholder="Search ID or family"
+        /><button id="track">View on seafloor</button
+        ><button id="registryExport">Export JSON</button
+        ><button id="registryImport">Import JSON</button
+        ><input id="regfile" type="file" accept=".json" hidden />
+      </div>
+      <div id="registry"></div>
+    </div>
+    <div id="status" role="status">Loading geometry…</div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
