@@ -575,7 +575,8 @@ export function dive($, download) {
     setAngle(Math.round((orbit.getPolarAngle() * 180) / Math.PI));
     queue();
   });
-  let down;
+  let down,
+    answer = null;
   canvas.addEventListener(
     "pointerdown",
     (e) => (down = [e.clientX, e.clientY]),
@@ -593,10 +594,14 @@ export function dive($, download) {
       camera,
     );
     let hit = ray.intersectObjects(
-      rows.map((r) => r.mesh),
+      rows.flatMap((r) => [r.mesh, r.clumps]),
       false,
     )[0];
-    if (hit) choose(rows.findIndex((r) => r.mesh === hit.object));
+    if (hit) {
+      const i = rows.findIndex((r) => r.group === hit.object.parent);
+      if (answer) answer(i);
+      else choose(i);
+    }
   });
   $("single").onclick = () => choose(Math.max(0, selected));
   $("site").onclick = () => choose(-1);
@@ -718,5 +723,30 @@ export function dive($, download) {
     focus();
   }
   water();
-  return { begin, add, clear };
+  function question(callback) {
+    answer = callback;
+    orbit.enabled = !callback;
+    if (callback) {
+      shown = false;
+      layoutSeed = Math.floor(Math.random() * 1e8);
+      selected = -1;
+      framed = true;
+      layout();
+      choose(-1);
+      if (frame) cancelAnimationFrame(frame);
+      draw();
+    }
+  }
+  return {
+    begin,
+    add,
+    clear,
+    question,
+    conditions: () => ({
+      ...params,
+      pattern,
+      layoutSeed,
+      growth: cleanView ? 0 : params.growth,
+    }),
+  };
 }

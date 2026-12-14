@@ -16,8 +16,9 @@ import {
 } from "./core.js";
 import { viewer, imported, silhouette } from "./view.js";
 import { nearest, entry } from "./batch.js";
+import { lab } from "./lab.js";
 import { dive } from "./ocean.js";
-let ocean;
+let ocean, review;
 const key = "popstar-browser-registry-v2";
 const $ = (id) => document.getElementById(id),
   canvas = $("view");
@@ -447,6 +448,7 @@ $("track").onclick = () => {
   page("sea", matches);
 };
 function page(name, saved = null) {
+  if (name !== "sea") review?.exit();
   if (name !== "sea") auto = false;
   if (name === "sea" && !saved && tool)
     return status("Clear the Boolean tool first.");
@@ -463,6 +465,8 @@ function page(name, saved = null) {
 for (let b of document.querySelectorAll("[data-page]"))
   b.onclick = () => page(b.dataset.page);
 function invalidate() {
+  $("waiting").hidden = true;
+  review?.exit();
   ocean?.clear();
   worker?.terminate();
   worker = null;
@@ -484,11 +488,25 @@ $("produce").onclick = produce;
 let auto = false;
 function start(saved) {
   let n = saved?.length || +$("batchsize").value,
-    config = { saved, start: p, algorithm, n, threshold: threshold() },
+    config = {
+      saved,
+      start: p,
+      algorithm,
+      n,
+      threshold: threshold(),
+      poolSize: saved ? 0 : +$("poolSize").value,
+    },
     hash = JSON.stringify(config);
   if (hash === runKey) return;
   invalidate();
   ocean ??= dive($, download);
+  review ??= lab($, ocean, download);
+  $("pairs").disabled = $("quiz").disabled = true;
+  $("waiting").hidden = !config.poolSize;
+  $("workProgress").max = config.poolSize || 1;
+  $("workProgress").value = 0;
+  $("workPhase").textContent = "Generating candidates";
+  $("workNote").textContent = "Checking mesh quality and visibility";
   ocean.begin(n);
   auto = false;
   $("produce").hidden = !!saved;
@@ -503,7 +521,7 @@ function start(saved) {
     invalidate();
   };
   worker.onmessage = ({
-    data: { item, data, attempts, done, error, ready },
+    data: { item, data, attempts, done, error, ready, phase, report },
   }) => {
     if (ready) {
       worker.postMessage({ ...config, reg });
@@ -514,7 +532,20 @@ function start(saved) {
       invalidate();
       return;
     }
+    if (phase) {
+      $("workProgress").value = attempts;
+      $("workPhase").textContent =
+        phase === "Sampling"
+          ? "Generating candidates"
+          : "Selecting " + n + " identifiers";
+      $("workNote").textContent =
+        phase === "Sampling"
+          ? attempts + " / " + config.poolSize + " · Eight visibility checks"
+          : "Comparing the closest silhouettes";
+      return;
+    }
     if (item) {
+      $("waiting").hidden = true;
       items.push({ item, data });
       ocean.add(item, data);
     }
@@ -526,6 +557,7 @@ function start(saved) {
       n +
       (saved ? "" : " · " + (attempts - items.length) + " rejected");
     if (done) {
+      $("waiting").hidden = true;
       worker.terminate();
       worker = null;
       complete = items.length === n;
@@ -533,8 +565,23 @@ function start(saved) {
       $("produce").disabled = !complete;
       if (!complete) {
         runKey = "";
-        status("Incomplete batch. Lower the threshold or change settings.");
+        status(
+          "Incomplete batch. Try a larger search or adjust the threshold.",
+        );
         return;
+      }
+      $("count").textContent =
+        caption +
+        " · " +
+        n +
+        (saved
+          ? " registered"
+          : config.poolSize
+            ? " of " + attempts + " candidates"
+            : " selected");
+      if (n > 1) {
+        review.load(items, report, config, attempts);
+        $("pairs").disabled = $("quiz").disabled = false;
       }
       if (saved) complete = false;
       if (auto) produce();
@@ -545,6 +592,7 @@ function produce() {
   if (!complete) return;
   let list = items.map((x) => x.item),
     files = items.map((x) => [x.item.id + ".stl", x.data]);
+  if (list.length > 1) files.push(["visibility.json", review.json()]);
   files.push(["registry.json", JSON.stringify(list, null, 2)]);
   download(zip(files), batchID(p) + "-batch.zip");
   persist([...reg, ...list]);

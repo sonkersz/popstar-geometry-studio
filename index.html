@@ -89,6 +89,12 @@
               <option>100</option>
             </select></label
           ><label
+            >Selection<select id="poolSize">
+              <option selected value="300">Best of 300</option>
+              <option value="500">Best of 500</option>
+              <option value="0">First fit</option>
+            </select></label
+          ><label
             >Min. difference (%)<input
               id="threshold"
               title="Minimum top-outline difference at 0 and 6 mm growth, with a 60° sector hidden"
@@ -123,7 +129,10 @@
     </main>
     <div id="sea" hidden>
       <div class="bar">
-        <strong id="count"></strong> <button id="shuffle">Shuffle</button
+        <strong id="count"></strong
+        ><button id="pairs" disabled>Closest pairs</button
+        ><button id="quiz" disabled>Recognition test</button>
+        <button id="shuffle">Shuffle</button
         ><button id="reveal">Reveal IDs</button>
         <button id="photo">Save PNG</button><button id="cancel">Cancel</button>
         <button id="produce" class="primary">Register &amp; export ZIP</button>
@@ -135,13 +144,26 @@
             aria-label="Underwater site. Drag to orbit, scroll to zoom and select a marker for a close-up."
           ></canvas>
           <div id="field"></div>
+          <div id="waiting" hidden>
+            <strong id="workPhase"></strong
+            ><progress id="workProgress"></progress><span id="workNote"></span>
+          </div>
           <div class="views">
             <button id="site">Fit site</button><button id="overhead">Top</button
             ><button id="oblique">Angled</button
             ><button id="single">Close-up</button>
           </div>
         </div>
-        <aside>
+        <aside id="trial" hidden>
+          <section>
+            <h2 id="trialTitle"></h2>
+            <canvas width="392" height="340" id="target"></canvas>
+            <div id="cue" aria-live="polite"></div>
+            <button id="skip" class="full">Skip</button
+            ><button id="stop" class="full">End test</button>
+          </section>
+        </aside>
+        <aside id="settings">
           <section>
             <h2>Camera</h2>
             <div class="row">
@@ -174,6 +196,58 @@
         </aside>
       </div>
     </div>
+    <dialog id="review">
+      <div class="bar">
+        <strong>Closest pairs</strong
+        ><button id="saveReport">Save report</button
+        ><button data-close>Close</button>
+      </div>
+      <div id="reviewBody">
+        <div id="gain"></div>
+        <div id="ranks"></div>
+        <div class="row">
+          <select id="case" aria-label="Stress case"></select
+          ><button id="unmask">Show hidden area</button>
+        </div>
+        <div id="pairViews">
+          <figure>
+            <canvas width="480" height="480"></canvas>
+            <figcaption></figcaption>
+          </figure>
+          <figure>
+            <canvas width="480" height="480"></canvas>
+            <figcaption></figcaption>
+          </figure>
+        </div>
+        <div id="detail"></div>
+        <small id="reviewNote"
+          >Blue marks the remaining differences. Hatching covers the most
+          distinctive sector. Lower scores mean closer silhouettes.</small
+        >
+      </div>
+    </dialog>
+    <dialog id="training">
+      <div class="bar">
+        <strong>Recognition test</strong><button data-close>Close</button>
+      </div>
+      <section id="setup">
+        <p>
+          Find the clean reference in the underwater scene. Each round
+          reshuffles the markers and hides their IDs.
+        </p>
+        <label>Rounds<select id="rounds"></select></label>
+        <p id="conditions"></p>
+        <button id="run" class="full primary">Start test</button>
+      </section>
+      <section id="results" hidden>
+        <h2 id="score"></h2>
+        <div id="answers"></div>
+        <div class="row">
+          <button id="saveTest">Save results</button
+          ><button id="again" class="primary">Test again</button>
+        </div>
+      </section>
+    </dialog>
     <div id="library" hidden>
       <div class="bar">
         <strong>Registry</strong

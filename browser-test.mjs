@@ -59,6 +59,52 @@ try {
   await page.click("#preview");
   await page.waitForSelector("#produce:enabled", { timeout: 90000 });
   assert.equal(await page.locator("#field button").count(), 15);
+  await page.click("#pairs");
+  const report = JSON.parse(
+    await readFile(await download("saveReport"), "utf8"),
+  );
+  assert.equal(report.attempts, 300);
+  assert.equal(report.closest.length, 3);
+  assert.ok(report.closest[0].score >= report.baseline);
+  assert.equal(report.ids.length, 15);
+  for (let b of await page.locator("#ranks button").all()) await b.click();
+  for (let i = 0; i < 8; i++) await page.selectOption("#case", String(i));
+  await page.click("#unmask");
+  assert.equal(await page.innerText("#unmask"), "Restore obstruction");
+  await page.click("#review [data-close]");
+  await page.click("#overhead");
+  await page.click("#quiz");
+  await page.click("#run");
+  await page.waitForSelector("#skip:enabled");
+  assert.equal(await page.locator("#field span:visible").count(), 0);
+  const point = await page
+    .locator("#field button")
+    .first()
+    .evaluate((b) => ({
+      x: parseFloat(b.style.left),
+      y: parseFloat(b.style.top),
+    }));
+  for (let offset of [54, 44, 62, 36, 69]) {
+    await page
+      .locator("#water")
+      .click({ position: { x: point.x, y: point.y - offset } });
+    if (await page.isDisabled("#skip")) break;
+  }
+  await page.waitForFunction(
+    () => document.querySelector("#trialTitle").textContent === "Round 2 / 5",
+    {},
+    { timeout: 6000 },
+  );
+  for (let i = 0; i < 4; i++) await page.click("#skip:enabled");
+  await page.waitForSelector("#results:visible");
+  const results = JSON.parse(
+    await readFile(await download("saveTest"), "utf8"),
+  );
+  assert.equal(results.answers.length, 5);
+  assert.equal(results.answers[0].choice, report.ids[0]);
+  assert.equal(new Set(results.answers.map((a) => a.target)).size, 5);
+  assert.equal(results.answers.filter((a) => a.choice === null).length, 4);
+  await page.click("#training [data-close]");
   const photo = async () => readFile(await download("photo"));
   await page.click("#single");
   await page.click('[data-mm="10"]');
@@ -73,13 +119,14 @@ try {
   await page.click("#oblique");
   await page.click("#next");
   await page.click("#reveal");
-  assert.equal(await page.locator("#focus").innerText(), "PS-B001042-U0002");
+  assert.equal(await page.locator("#focus").innerText(), report.ids[1]);
   await page.click("#restore");
   await page.click("#overhead");
   assert.equal(await page.locator("#tilt").inputValue(), "0");
   await page.click("[data-page=design]");
   assert.deepEqual(await readFile(await download("export")), original);
   await page.selectOption("#batchsize", "50");
+  await page.selectOption("#poolSize", "0");
   await page.click("#preview");
   await page.waitForSelector("#produce:enabled", { timeout: 90000 });
   assert.equal(await page.locator("#field span:visible").count(), 0);
@@ -95,6 +142,7 @@ try {
   const path = await download("produce");
   execFileSync("unzip", ["-t", path]);
   let records = JSON.parse(extract(path, "registry.json"));
+  assert.deepEqual(JSON.parse(extract(path, "visibility.json")).ids, ids);
   assert.deepEqual(
     records.map((r) => r.id),
     ids,

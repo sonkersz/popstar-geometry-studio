@@ -187,3 +187,76 @@ test("growth envelope is bounded and increases with coverage", () => {
     assert.ok(a >= 0 && a <= b && b <= 12);
   }
 });
+
+import {
+  scenarios,
+  project,
+  degrade,
+  align,
+  describe,
+  closest,
+} from "./stress.js";
+import { summarize } from "./lab.js";
+test("growth expands the silhouette and blocked openings lose enclosed water", () => {
+  let clean = project(model({ seed: 1041 }), scenarios[0]);
+  let expanded = degrade(clean, 6, false),
+    blocked = degrade(clean, 0, true);
+  assert.ok(expanded.some((v, i) => v && !clean[i]));
+  assert.ok(blocked.some((v, i) => v && !clean[i]));
+  assert.ok(clean.every((v, i) => !v || (expanded[i] && blocked[i])));
+});
+test("rotation and obstruction deliberately remove the strongest cue", () => {
+  let a = describe(model({}))[0],
+    b = { mass: a.mass, bits: new Uint32Array(180) };
+  for (let i = 0; i < 180; i++) b.bits[(i + 51) % 180] = a.bits[i];
+  assert.equal(align(a, b, 0).score, 0);
+  assert.equal(align(a, b, 0).rotation, 17);
+  b.bits[51] ^= 65535;
+  assert.ok(align(a, b, 0).score > 0);
+  assert.equal(align(a, b, 10).score, 0);
+});
+test("optimisation improves the weakest pair without changing identity or ignoring the threshold", () => {
+  let params = {
+    start: defaults,
+    algorithm: version,
+    n: 10,
+    threshold: 6.5,
+    poolSize: 42,
+  };
+  let runs = [];
+  for (let i = 0; i < 2; i++) {
+    let list = [];
+    let { report, attempts } = screen({ ...params, reg: [] }, ({ item }) => {
+      if (item) list.push(item);
+    });
+    assert.equal(attempts, 42);
+    assert.equal(list.length, 10);
+    assert.equal(report.pairs.length, 3);
+    assert.deepEqual(closest(report.profiles), report.pairs);
+    assert.ok(report.pairs[0].score >= report.baseline);
+    for (let a of list)
+      for (let b of list)
+        if (a !== b) assert.ok(distance(a.profile, b.profile) >= 6.5);
+    runs.push(list.map((item) => item.id));
+  }
+  assert.deepEqual(...runs);
+});
+test("recognition results count missed trials and average all response times", () => {
+  assert.deepEqual(
+    summarize([
+      { correct: true, seconds: 3 },
+      { correct: false, seconds: 7 },
+    ]),
+    { accuracy: 50, correct: 1, seconds: 5 },
+  );
+});
+import { imageDataFor } from "./stress.js";
+test("one-sided deposits and tip loss have different silhouettes from uniform growth", () => {
+  const mesh = model({});
+  for (const s of scenarios.filter((x) => x.damage || x.uneven)) {
+    const { mask } = imageDataFor(mesh, s);
+    const same = degrade(project(mesh, s), s.mm, false);
+    assert.ok(mask.some((x, i) => same[i] && !x));
+    assert.ok(mask.every((x, i) => !x || same[i]));
+  }
+});

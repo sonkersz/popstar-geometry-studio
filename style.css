@@ -502,3 +502,146 @@ output {
     font-size: 12px;
   }
 }
+#poolSize {
+  width: 120px;
+}
+#waiting {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  color: white;
+  background: #07263794;
+  backdrop-filter: blur(5px);
+  z-index: 3;
+}
+#waiting strong {
+  font-size: 18px;
+}
+#waiting progress {
+  width: min(72%, 310px);
+  accent-color: #57b0ff;
+}
+dialog {
+  border: none;
+  border-radius: 16px;
+  background: white;
+  color: #1d1d1f;
+  width: min(92vw, 650px);
+  padding: 0;
+  box-shadow: 0 14px 60px #10203930;
+  max-height: 90dvh;
+}
+dialog::backdrop {
+  background: #0c1b3145;
+  backdrop-filter: blur(5px);
+}
+dialog .bar strong {
+  font-size: 16px;
+}
+#reviewBody {
+  padding: 18px 22px 22px;
+  text-align: center;
+}
+#ranks,
+#pairViews {
+  display: flex;
+  gap: 10px;
+  margin: 16px 0;
+}
+#ranks button,
+figure {
+  flex: 1;
+  margin: 0;
+}
+#case {
+  width: auto;
+  text-align: left;
+}
+#pairViews canvas,
+#target {
+  width: 100%;
+  display: block;
+  background: #f3f5f8;
+  border-radius: 10px;
+  margin-bottom: 9px;
+}
+#detail {
+  font-weight: 600;
+  line-height: 1.6;
+}
+#reviewNote,
+#conditions {
+  display: block;
+  line-height: 1.55;
+  color: #636b79;
+  font-size: 12px;
+  margin-top: 6px;
+}
+#training {
+  max-width: 460px;
+  line-height: 1.6;
+}
+#training section {
+  padding: 16px 22px 22px;
+}
+#training p {
+  margin-top: 0;
+}
+#answers {
+  margin-bottom: 12px;
+}
+#answers div {
+  padding: 6px 0;
+  border-bottom: 1px solid #e4e5e7;
+}
+.miss {
+  color: #ad401f;
+}
+#sea.testing .bar button,
+#sea.testing #field,
+#sea.testing .views {
+  display: none;
+}
+#sea.testing #water {
+  cursor: crosshair;
+}
+#cue {
+  margin: 15px 0;
+}
+@media (max-width: 790px) {
+  #sea.testing #trial {
+    order: -1;
+    display: block;
+    width: 100%;
+  }
+  #trial section {
+    position: relative;
+    padding-left: 120px;
+    min-height: 110px;
+  }
+  #target {
+    position: absolute;
+    width: 102px;
+    left: 8px;
+    top: 12px;
+  }
+  #cue {
+    margin: 5px 0;
+  }
+  #trial button {
+    width: auto;
+    margin-right: 6px;
+  }
+  #reviewBody {
+    padding: 12px;
+  }
+  #reviewBody button,
+  #reviewBody select,
+  figcaption {
+    font-size: 11px;
+    padding: 7px;
+  }
+}
